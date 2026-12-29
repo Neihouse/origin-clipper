@@ -1,0 +1,105 @@
+/**
+ * One-time YouTube sign-in. Opens a local callback, asks Google for upload
+ * access, shows which channel was chosen, and saves the refresh token to
+ * .env.local without printing it.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { config as loadEnv } from "dotenv";
+
+loadEnv({ path: ".env.local", quiet: true });
+
+const SCOPES = [
+  "https://www.googleapis.com/auth/youtube.upload",
+  // Read-only, used here to confirm the right channel was picked.
+  "https://www.googleapis.com/auth/youtube.readonly",
+];
+
+function saveEnv(name: string, value: string) {
+  const path = ".env.local";
+  const current = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const kept = current.split("\n").filter((line) => !line.startsWith(`${name}=`));
+  while (kept.at(-1) === "") kept.pop();
+  writeFileSync(path, `${[...kept, `${name}="${value}"`].join("\n")}\n`, { mode: 0o600 });
+}
+
+async function main() {
+  const clientId = process.env.YOUTUBE_CLIENT_ID;
+  const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    throw new Error("Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to .env.local first.");
+  }
+
+  const state = randomBytes(16).toString("hex");
+  const verifier = randomBytes(32).toString("base64url");
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const redirectUri = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const consent = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  consent.search = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent select_account",
+    state,
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+  }).toString();
+  console.log(`Open this link and choose the primordial groove channel:\n\n${consent}\n`);
+
+  const code = await new Promise<string>((resolve, reject) => {
+    server.on("request", (req, res) => {
+      const params = new URL(req.url ?? "/", redirectUri).searchParams;
+      if (params.get("state") !== state) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.end("You can close this tab and go back to the terminal.");
+      const value = params.get("code");
+      if (value) resolve(value);
+      else reject(new Error(`Google sign-in was not completed: ${params.get("error")}`));
+    });
+  }).finally(() => {
+    server.close();
+    server.closeIdleConnections();
+  });
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+    }).toString(),
+  });
+  if (!tokenRes.ok) throw new Error(`Google token exchange failed: ${tokenRes.status}`);
+  const tokens = (await tokenRes.json()) as { access_token: string; refresh_token?: string };
+  if (!tokens.refresh_token) throw new Error("Google did not return a refresh token. Run this again.");
+
+  const channelRes = await fetch(
+    "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+    { headers: { Authorization: `Bearer ${tokens.access_token}` } },
+  );
+  if (!channelRes.ok) throw new Error(`Could not read the channel: ${channelRes.status}`);
+  const channel = ((await channelRes.json()) as { items?: { id: string; snippet: { title: string } }[] })
+    .items?.[0];
+  if (!channel) throw new Error("That Google account has no YouTube channel. Nothing was saved.");
+
+  saveEnv("YOUTUBE_REFRESH_TOKEN", tokens.refresh_token);
+  console.log(`Connected to "${channel.snippet.title}" (${channel.id}). Token saved to .env.local.`);
+  console.log("If that is the wrong channel, run this again and choose the other one.");
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

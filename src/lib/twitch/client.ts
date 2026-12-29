@@ -21,7 +21,7 @@ let cachedToken: CachedToken | undefined;
  * authorization is required. See README for what user-authorized scopes
  * would be needed if automated clip creation or publishing is added later.
  */
-async function getAppAccessToken(): Promise<string> {
+export async function getAppAccessToken(): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.value;
   }
@@ -97,4 +97,23 @@ export async function fetchClipsInWindow({
   } while (cursor && page < MAX_PAGES);
 
   return clips;
+}
+
+export interface TwitchVod {
+  title: string;
+  createdAt: Date;
+}
+
+/** Looks up the source VOD. Returns null once Twitch has deleted it. */
+export async function fetchVod(videoId: string): Promise<TwitchVod | null> {
+  const token = await getAppAccessToken();
+  const res = await fetch(`https://api.twitch.tv/helix/videos?${new URLSearchParams({ id: videoId })}`, {
+    headers: { Authorization: `Bearer ${token}`, "Client-Id": config.twitch.clientId },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Twitch videos request failed: ${res.status}`);
+  const json = (await res.json()) as { data?: { title: string; created_at: string }[] };
+  const vod = json.data?.[0];
+  return vod ? { title: vod.title, createdAt: new Date(vod.created_at) } : null;
 }

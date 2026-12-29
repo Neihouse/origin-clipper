@@ -21,7 +21,7 @@ import {
   publishContainer,
 } from "@/lib/meta/instagram";
 import { MetaGraphApiError } from "@/lib/meta/client";
-import { fetchClipSourceVideoUrl } from "@/lib/twitch/unofficial-clip-video";
+import { resolveClipVideoUrl } from "@/lib/twitch/clip-video";
 import { type AttemptClaim, type PublishTargets } from "./repository";
 import { resolveAuthorizedPublishContext, resolveScheduleOutcome } from "./policy";
 
@@ -254,8 +254,8 @@ async function acquireVideoAsset(
   }
 
   try {
-    const source = await fetchClipSourceVideoUrl(clip.twitchClipId);
-    const rehosted = await rehostClipVideo(source.videoUrl, `clips/${clip.twitchClipId}.mp4`);
+    const sourceUrl = await resolveClipVideoUrl(clip.twitchClipId);
+    const rehosted = await rehostClipVideo(sourceUrl, `clips/${clip.twitchClipId}.mp4`);
     await updatePublicationForActiveClaim(
       claim,
       {

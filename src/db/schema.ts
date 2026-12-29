@@ -298,6 +298,52 @@ export const clipPublicationInsights = pgTable(
   (table) => [uniqueIndex("clip_publication_insights_clip_id_unique").on(table.clipId)],
 );
 
+export const youtubeUploadStatusEnum = pgEnum("youtube_upload_status", [
+  "processing",
+  "uploaded",
+  "failed",
+  "manual_review",
+]);
+
+/**
+ * One row per clip once a YouTube upload has been attempted. The unique clip id
+ * is what stops a clip being uploaded twice. `uploadStartedAt` is set just
+ * before bytes are sent: from then on a lost response may still mean a video
+ * exists, so the row goes to `manual_review` instead of being retried.
+ */
+export const clipYoutubeUploads = pgTable(
+  "clip_youtube_uploads",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clipId: uuid("clip_id")
+      .notNull()
+      .references(() => clips.id, { onDelete: "cascade" }),
+    status: youtubeUploadStatusEnum("status").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    claimToken: text("claim_token"),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    uploadStartedAt: timestamp("upload_started_at", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    youtubeVideoId: text("youtube_video_id"),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("clip_youtube_uploads_clip_id_unique").on(table.clipId),
+    check(
+      "clip_youtube_uploads_claim_check",
+      sql`(${table.status} = 'processing') = (${table.claimToken} IS NOT NULL AND ${table.lockedUntil} IS NOT NULL)`,
+    ),
+    check(
+      "clip_youtube_uploads_uploaded_check",
+      sql`${table.status} <> 'uploaded' OR ${table.youtubeVideoId} IS NOT NULL`,
+    ),
+  ],
+);
+
+export type ClipYoutubeUpload = typeof clipYoutubeUploads.$inferSelect;
 export type Clip = typeof clips.$inferSelect;
 export type NewClip = typeof clips.$inferInsert;
 export type ClipStatus = (typeof clipStatusEnum.enumValues)[number];

@@ -13,7 +13,8 @@ it is not permission for the system to choose future content.
 
 ## What this app does *not* do (on purpose)
 
-- No unreviewed or standing auto-posting. The worker can deliver only a specific approved
+- No unreviewed or standing public posting. (YouTube is the one automatic step: clips upload
+  there as **private**, and a person makes them public.) The Instagram/Facebook worker can deliver only a specific approved
   clip with a persisted **Schedule Publish** authorization. It never selects, approves, or
   schedules content on its own.
 - No permanent local video archive or re-encoding. One approved clip is fetched and re-hosted
@@ -203,6 +204,34 @@ insights (exact current name TBD — check Meta's dashboard, as with the publish
 above). If these read permissions aren't granted, the insights refresh simply records a
 per-platform fetch error and leaves the rest of the app, including publishing, unaffected.
 
+## YouTube setup
+
+Every clip that hasn't been rejected is uploaded once to YouTube as **private**, newest first,
+by an hourly job. Nothing is uploaded until `YOUTUBE_UPLOADS_ENABLED="true"`. The app never
+changes visibility: make clips public in YouTube Studio. The ranking score does not filter
+uploads.
+
+1. **Twitch download permission.** In the Twitch Developer Console, make sure this app has
+   `http://localhost:3000` as a redirect URL. Signed in to Twitch as the channel owner, open this
+   link with your client ID filled in, and approve it:
+   `https://id.twitch.tv/oauth2/authorize?response_type=code&client_id=YOUR_CLIENT_ID&redirect_uri=http://localhost:3000&scope=channel:manage:clips`
+   The page it lands on may not load. That is fine, because only the approval matters.
+2. **Google project.** In Google Cloud, create a project, enable **YouTube Data API v3**, set up
+   the OAuth consent screen, and create an OAuth client of type **Desktop app**. In Testing mode
+   Google expires the sign-in after 7 days, so publish the app to production. It can stay
+   unverified for your own use.
+3. Put the client ID and secret in `.env.local`, then run `npm run youtube:auth` and choose the
+   YouTube channel. It prints the channel name and saves `YOUTUBE_REFRESH_TOKEN` to `.env.local`.
+4. Apply the database migration, then copy the `YOUTUBE_*` values to Vercel. Start with
+   `YOUTUBE_BATCH_SIZE=1` for the first test.
+
+How failures behave (`clip_youtube_uploads` table):
+
+- `failed`: YouTube has no copy. Retried hourly, up to 5 attempts.
+- `manual_review`: the connection dropped after the video was sent, so a copy may exist. Never
+  retried automatically. Check YouTube Studio first.
+- Quota, channel upload limit or sign-in problems stop the run without using up an attempt.
+
 ## Environment variables
 
 All variables are documented with generation hints in [`.env.example`](.env.example). Summary:
@@ -223,6 +252,9 @@ All variables are documented with generation hints in [`.env.example`](.env.exam
 | `META_GRAPH_API_VERSION` | Graph API version to call. Defaults to `v21.0`. |
 | `INSIGHTS_REFRESH_WINDOW_DAYS` | Only clips published within this many days are refreshed by the insights cron sweep. Defaults to `14`. |
 | `INSIGHTS_BATCH_SIZE` | Max clips the insights cron sweep refreshes per invocation. Defaults to `20`. |
+| `YOUTUBE_UPLOADS_ENABLED` | Uploads run only when this is exactly `true`. |
+| `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` / `YOUTUBE_REFRESH_TOKEN` | YouTube sign-in (see "YouTube setup"). |
+| `YOUTUBE_BATCH_SIZE` | Clips per hourly run, `1`–`20`. Defaults to `4`. |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob read/write token, used to re-host clip video before publishing to Meta. |
 | `VIDEO_ASSET_RETENTION_DAYS` | Days to retain a verified post's temporary Blob asset before cleanup. Integer `1`–`30`; defaults to `7`. |
 
@@ -253,11 +285,12 @@ change — it only touches `src/lib/auth/*` and `src/proxy.ts`.
 
 ## Cron behavior
 
-`vercel.json` schedules four authenticated jobs:
+`vercel.json` schedules five authenticated jobs:
 
 - `/api/cron/collect-clips` at `0 15 * * 6` — **15:00 UTC every Saturday**.
 - `/api/cron/publish-scheduled` at `*/15 * * * *` — every 15 minutes, to claim due,
   explicitly authorized publishes.
+- `/api/cron/upload-youtube` at `40 * * * *` — hourly, to upload new clips to YouTube as private.
 - `/api/cron/cleanup-assets` at `17 11 * * *` — **11:17 UTC daily**, to remove eligible
   temporary Blob assets after the configured retention period.
 - `/api/cron/refresh-insights` at `0 */6 * * *` — every 6 hours, to pull fresh
@@ -272,7 +305,7 @@ by an hour twice a year. If tighter precision is ever needed, that requires eith
 timezone-aware scheduler outside Vercel Cron or manually adjusting the cron expression twice a
 year — not implemented here as it's unnecessary for a weekly marketing job.
 
-All four routes reject requests whose `Authorization` header does not match
+All five routes reject requests whose `Authorization` header does not match
 `Bearer $CRON_SECRET`, so they are safe to expose as cron endpoints. Vercel sends that header
 for scheduled invocations, and it should never be shared elsewhere. The chosen publish time
 is an eligibility boundary, not an exact delivery guarantee: the worker normally starts it on

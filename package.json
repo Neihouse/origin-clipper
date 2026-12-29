@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:studio": "drizzle-kit studio",
+    "youtube:auth": "tsx src/scripts/youtube-auth.ts",
     "hash-password": "tsx src/scripts/hash-password.ts"
   },
   "dependencies": {

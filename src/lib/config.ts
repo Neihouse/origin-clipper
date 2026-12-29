@@ -79,6 +79,28 @@ export const config = {
       return value;
     },
   },
+  youtube: {
+    /** Off unless explicitly "true", so deploying the code uploads nothing by itself. */
+    get uploadsEnabled() {
+      return process.env.YOUTUBE_UPLOADS_ENABLED === "true";
+    },
+    get clientId() {
+      return required("YOUTUBE_CLIENT_ID");
+    },
+    get clientSecret() {
+      return required("YOUTUBE_CLIENT_SECRET");
+    },
+    get refreshToken() {
+      return required("YOUTUBE_REFRESH_TOKEN");
+    },
+    get batchSize() {
+      const value = Number(process.env.YOUTUBE_BATCH_SIZE ?? 4);
+      if (!Number.isInteger(value) || value < 1 || value > 20) {
+        throw new Error("YOUTUBE_BATCH_SIZE must be an integer from 1 to 20");
+      }
+      return value;
+    },
+  },
   insights: {
     get refreshWindowDays() {
       return Number(process.env.INSIGHTS_REFRESH_WINDOW_DAYS ?? 14);
