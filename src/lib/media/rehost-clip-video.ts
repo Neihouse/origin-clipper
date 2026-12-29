@@ -1,5 +1,6 @@
 import { put } from "@vercel/blob";
 import { config } from "@/lib/config";
+import { isMp4 } from "./mp4";
 
 const SOURCE_VIDEO_FETCH_TIMEOUT_MS = 30_000;
 
@@ -17,7 +18,7 @@ export interface RehostedVideo {
  * (Meta-side) failure overwrites the same asset instead of accumulating
  * orphaned blobs.
  *
- * Validates both `res.ok` and a `video/*` content-type before treating the
+ * Validates both `res.ok` and that the bytes are an MP4 before treating the
  * fetch as successful — an expired or invalid signed URL commonly comes back
  * as a 200 with an HTML access-denied/error page, which would otherwise
  * silently get "successfully" re-hosted as a broken, unplayable video.
@@ -37,14 +38,12 @@ export async function rehostClipVideo(
     throw new Error(`Failed to fetch source video: ${res.status} ${res.statusText}`);
   }
 
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!contentType.startsWith("video/")) {
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (!isMp4(buffer)) {
     throw new Error(
-      `Source video fetch did not return a video: content-type was "${contentType || "(missing)"}"`,
+      `Source video fetch did not return a video: content-type was "${res.headers.get("content-type") || "(missing)"}"`,
     );
   }
-
-  const buffer = Buffer.from(await res.arrayBuffer());
 
   const blob = await put(pathname, buffer, {
     access: "public",

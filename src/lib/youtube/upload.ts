@@ -3,6 +3,7 @@ import { and, desc, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { getDb, type Db } from "@/db/client";
 import { clips, clipYoutubeUploads, type Clip } from "@/db/schema";
 import { config } from "@/lib/config";
+import { isMp4 } from "@/lib/media/mp4";
 import { fetchVod } from "@/lib/twitch/client";
 import { fetchOfficialClipDownload } from "@/lib/twitch/official-clip-download";
 import {
@@ -117,11 +118,11 @@ async function downloadClip(clip: Clip): Promise<ArrayBuffer> {
   if (!url) throw new Error("Twitch returned no download for this clip.");
   const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`Clip download failed: ${res.status}`);
-  const type = res.headers.get("content-type") ?? "";
-  if (!type.startsWith("video/") && !type.startsWith("application/octet-stream")) {
+  const video = await res.arrayBuffer();
+  if (!isMp4(new Uint8Array(video, 0, Math.min(12, video.byteLength)))) {
     throw new Error("Clip download did not return a video.");
   }
-  return res.arrayBuffer();
+  return video;
 }
 
 async function uploadClip(db: Db, claim: Claim, accessToken: string): Promise<string> {

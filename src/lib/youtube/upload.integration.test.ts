@@ -59,7 +59,7 @@ describe("YouTube uploads", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(new Uint8Array(4), { headers: { "content-type": "video/mp4" } })),
+      vi.fn(async () => new Response("\0\0\0\x20ftypisom", { headers: { "content-type": "binary/octet-stream" } })),
     );
     vi.mocked(uploadPrivateVideo)
       .mockReset()
