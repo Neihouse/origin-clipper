@@ -17,6 +17,8 @@ export async function GET(request: Request) {
     const summary = await runYoutubeUploads();
     if (summary.blocked || summary.failed || summary.manualReview) {
       console.error("YouTube uploads need attention:", summary);
+    } else {
+      console.log("YouTube uploads:", summary);
     }
     return NextResponse.json({ ok: true, enabled: true, ...summary });
   } catch (error) {
