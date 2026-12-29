@@ -2,7 +2,13 @@
  * One-time YouTube sign-in. Opens a local callback, asks Google for upload
  * access, shows which channel was chosen, and saves the refresh token to
  * .env.local without printing it.
+ *
+ *   npm run youtube:auth -- --client=/path/to/client_secret.json --vercel
+ *
+ * --client reads the file Google offers when you create the OAuth client.
+ * --vercel also stores the values in the linked Vercel project (production).
  */
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -25,9 +31,37 @@ function saveEnv(name: string, value: string) {
   writeFileSync(path, `${[...kept, `${name}="${value}"`].join("\n")}\n`, { mode: 0o600 });
 }
 
+/** Passes the value on stdin so it never shows up in the process list. */
+function saveToVercel(name: string, value: string) {
+  const result = spawnSync("vercel", ["env", "add", name, "production", "--sensitive", "--force"], {
+    input: value,
+    encoding: "utf8",
+  });
+  if (result.status !== 0) {
+    throw new Error(`Could not save ${name} to Vercel. Check "vercel login" and "vercel link".`);
+  }
+  console.log(`Saved ${name} to Vercel.`);
+}
+
+function readClient(): { clientId?: string; clientSecret?: string } {
+  const path = process.argv.find((arg) => arg.startsWith("--client="))?.slice("--client=".length);
+  if (!path) {
+    return {
+      clientId: process.env.YOUTUBE_CLIENT_ID,
+      clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+    };
+  }
+  const file = JSON.parse(readFileSync(path, "utf8")) as {
+    installed?: { client_id: string; client_secret: string };
+  };
+  if (!file.installed) throw new Error("That file is not for a Desktop app OAuth client.");
+  saveEnv("YOUTUBE_CLIENT_ID", file.installed.client_id);
+  saveEnv("YOUTUBE_CLIENT_SECRET", file.installed.client_secret);
+  return { clientId: file.installed.client_id, clientSecret: file.installed.client_secret };
+}
+
 async function main() {
-  const clientId = process.env.YOUTUBE_CLIENT_ID;
-  const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
+  const { clientId, clientSecret } = readClient();
   if (!clientId || !clientSecret) {
     throw new Error("Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to .env.local first.");
   }
@@ -96,6 +130,11 @@ async function main() {
 
   saveEnv("YOUTUBE_REFRESH_TOKEN", tokens.refresh_token);
   console.log(`Connected to "${channel.snippet.title}" (${channel.id}). Token saved to .env.local.`);
+  if (process.argv.includes("--vercel")) {
+    saveToVercel("YOUTUBE_CLIENT_ID", clientId);
+    saveToVercel("YOUTUBE_CLIENT_SECRET", clientSecret);
+    saveToVercel("YOUTUBE_REFRESH_TOKEN", tokens.refresh_token);
+  }
   console.log("If that is the wrong channel, run this again and choose the other one.");
 }
 

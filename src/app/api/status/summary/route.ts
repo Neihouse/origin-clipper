@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { clips } from "@/db/schema";
 import { isStatusAuthorized } from "@/lib/auth/status-key";
@@ -26,6 +26,7 @@ export async function GET(request: Request) {
     db
       .select({ status: clips.status, count: sql<number>`count(*)::int` })
       .from(clips)
+      .where(eq(clips.youtubeOnly, false))
       .groupBy(clips.status),
     getCadencePublishingDashboard({ now, horizon, limit: ADMIN_CADENCE_QUEUE_LIMIT }, db),
   ]);

@@ -39,6 +39,13 @@ describe("buildYoutubeCopy", () => {
     expect(buildYoutubeCopy({ ...base, vod: null }).title).toBe("ORIGIN ⚡️ | Dec 11, 2026 | P10");
   });
 
+  it("does not call a clip from another show ORIGIN", () => {
+    const old = { ...base, clipCreatedAt: new Date("2025-04-05T04:00:00Z") };
+    expect(buildYoutubeCopy({ ...old, vod: null }).title).toBe("Primordial Groove ⚡️ | Apr 4, 2025 | P10");
+    const other = { title: "BPM Fridays", createdAt: base.clipCreatedAt };
+    expect(buildYoutubeCopy({ ...base, vod: other }).title).toContain("Primordial Groove ⚡️");
+  });
+
   it("stays within 100 characters, keeps the clip label and drops angle brackets", () => {
     const { title, description } = buildYoutubeCopy({
       ...base,

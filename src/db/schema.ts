@@ -1,4 +1,5 @@
 import {
+  boolean,
   check,
   pgTable,
   uuid,
@@ -78,6 +79,10 @@ export const clips = pgTable(
     // Source VOD + offset, kept so re-ranking can avoid shortlisting clips of the same moment.
     videoId: text("video_id"),
     vodOffsetSeconds: integer("vod_offset_seconds"),
+
+    // True for older clips brought in only so they reach YouTube. They stay out
+    // of the weekly ranking and the review queue, so neither changes.
+    youtubeOnly: boolean("youtube_only").notNull().default(false),
 
     // Ranking + review state
     rankingScore: real("ranking_score"),

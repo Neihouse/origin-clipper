@@ -1,5 +1,5 @@
 {
-  "id": "28f2ed65-78e4-453c-a09c-16bae89d2938",
+  "id": "41fe4110-f5bd-48a3-9626-0acea92b3deb",
   "prevId": "da63436d-022c-4009-8853-ad428aadb642",
   "version": "7",
   "dialect": "postgresql",
@@ -643,6 +643,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "youtube_only": {
+          "name": "youtube_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "ranking_score": {
           "name": "ranking_score",

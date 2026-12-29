@@ -6,6 +6,7 @@ export interface YoutubeCopyInput {
 }
 
 const MAX_TITLE = 100;
+const ORIGIN_START = new Date("2026-01-01T08:00:00Z");
 
 /** YouTube rejects angle brackets in titles and descriptions. */
 function clean(text: string): string {
@@ -48,7 +49,12 @@ export function buildYoutubeCopy(input: YoutubeCopyInput): { title: string; desc
   const label = clean(input.clipTitle) || "Clip";
   const date = pacificDate(input.vod?.createdAt ?? input.clipCreatedAt);
 
-  const lead = episode ? `ORIGIN ${episode.episode} ⚡️` : `ORIGIN ⚡️ | ${date}`;
+  // ORIGIN began in 2026. Never label a clip from another show as ORIGIN.
+  const isOrigin = input.vod
+    ? /\borigin\b/i.test(input.vod.title)
+    : input.clipCreatedAt >= ORIGIN_START;
+  const show = isOrigin ? "ORIGIN" : "Primordial Groove";
+  const lead = episode ? `ORIGIN ${episode.episode} ⚡️` : `${show} ⚡️ | ${date}`;
   const suffix = ` | ${truncate(label, 40)}`;
   const middle = episode?.artists ? ` | ${episode.artists}` : "";
   const title = `${truncate(`${lead}${middle}`, MAX_TITLE - Array.from(suffix).length)}${suffix}`;
@@ -57,8 +63,8 @@ export function buildYoutubeCopy(input: YoutubeCopyInput): { title: string; desc
     episode
       ? `A clip from ORIGIN ${episode.episode}, streamed live ${date}.`
       : input.vod
-        ? `A clip from ORIGIN, streamed live ${date}.`
-        : `A clip from ORIGIN, clipped ${date}.`,
+        ? `A clip from ${show}, streamed live ${date}.`
+        : `A clip from ${show}, clipped ${date}.`,
     ...(episode?.artists ? [`Featuring: ${episode.artists}`] : []),
     `Clip: ${label} (clipped by ${clean(input.creatorName)})`,
     "",

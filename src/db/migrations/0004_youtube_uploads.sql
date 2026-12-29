@@ -17,5 +17,6 @@ CREATE TABLE "clip_youtube_uploads" (
 	CONSTRAINT "clip_youtube_uploads_uploaded_check" CHECK ("clip_youtube_uploads"."status" <> 'uploaded' OR "clip_youtube_uploads"."youtube_video_id" IS NOT NULL)
 );
 --> statement-breakpoint
+ALTER TABLE "clips" ADD COLUMN "youtube_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "clip_youtube_uploads" ADD CONSTRAINT "clip_youtube_uploads_clip_id_clips_id_fk" FOREIGN KEY ("clip_id") REFERENCES "public"."clips"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "clip_youtube_uploads_clip_id_unique" ON "clip_youtube_uploads" USING btree ("clip_id");

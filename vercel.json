@@ -10,6 +10,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/sync-clips",
+      "schedule": "10 13 * * *"
+    },
+    {
       "path": "/api/cron/upload-youtube",
       "schedule": "40 * * * *"
     },

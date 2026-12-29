@@ -1,5 +1,5 @@
-import { eq, inArray, sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { getDb, type Db } from "@/db/client";
 import { clips, type NewClip } from "@/db/schema";
 import { config } from "@/lib/config";
 import { fetchClipsInWindow } from "@/lib/twitch/client";
@@ -88,6 +88,7 @@ export async function runWeeklyCollection(): Promise<CollectionSummary> {
             thumbnailUrl: sql`excluded.thumbnail_url`,
             viewCount: sql`excluded.view_count`,
             durationSeconds: sql`excluded.duration_seconds`,
+            youtubeOnly: false,
             updatedAt: sql`now()`,
           },
         });
@@ -97,7 +98,7 @@ export async function runWeeklyCollection(): Promise<CollectionSummary> {
   const candidates = await db
     .select()
     .from(clips)
-    .where(inArray(clips.status, ELIGIBLE_STATUSES));
+    .where(and(inArray(clips.status, ELIGIBLE_STATUSES), eq(clips.youtubeOnly, false)));
 
   const rankable = candidates.map((c) => ({
     id: c.id,
@@ -156,4 +157,43 @@ export async function runWeeklyCollection(): Promise<CollectionSummary> {
     fetched: twitchClips.length,
     shortlisted: top.length,
   };
+}
+
+const SYNC_WINDOW_DAYS = 30;
+const SYNC_HISTORY_DAYS = 3 * 365;
+
+/**
+ * Adds every clip Twitch still has that is not stored yet, so YouTube uploads
+ * cover older clips and ones the weekly window missed. Existing rows are never
+ * changed. New rows are `youtubeOnly` until the weekly collection picks them up.
+ */
+export async function syncAllClips(
+  options: { db?: Db; now?: Date } = {},
+): Promise<{ found: number; added: number }> {
+  const db = options.db ?? getDb();
+  const now = options.now ?? new Date();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const found = new Map<string, TwitchClip>();
+
+  // Twitch limits how deep one query can page, so walk back a month at a time.
+  for (let day = 0; day < SYNC_HISTORY_DAYS; day += SYNC_WINDOW_DAYS) {
+    const batch = await fetchClipsInWindow({
+      broadcasterId: config.twitch.broadcasterId,
+      startedAt: new Date(now.getTime() - (day + SYNC_WINDOW_DAYS) * dayMs),
+      endedAt: new Date(now.getTime() - day * dayMs),
+    });
+    for (const clip of batch) found.set(clip.id, clip);
+  }
+
+  let added = 0;
+  const rows = Array.from(found.values(), (clip) => ({ ...toNewClipRow(clip), youtubeOnly: true }));
+  for (const batch of chunk(rows, INSERT_CHUNK_SIZE)) {
+    const inserted = await db
+      .insert(clips)
+      .values(batch)
+      .onConflictDoNothing({ target: clips.twitchClipId })
+      .returning({ id: clips.id });
+    added += inserted.length;
+  }
+  return { found: found.size, added };
 }

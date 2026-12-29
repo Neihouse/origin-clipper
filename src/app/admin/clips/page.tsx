@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { clips, clipStatusEnum, type ClipStatus } from "@/db/schema";
 import { requireSession } from "@/lib/auth/require-session";
@@ -54,11 +54,15 @@ export default async function AdminClipsPage({ searchParams }: PageProps) {
   );
   const [rows, cadence] = await Promise.all([
     status === "all"
-      ? db.select().from(clips).orderBy(desc(clips.rankingScore), desc(clips.clipCreatedAt))
+      ? db
+          .select()
+          .from(clips)
+          .where(eq(clips.youtubeOnly, false))
+          .orderBy(desc(clips.rankingScore), desc(clips.clipCreatedAt))
       : db
           .select()
           .from(clips)
-          .where(eq(clips.status, status))
+          .where(and(eq(clips.status, status), eq(clips.youtubeOnly, false)))
           .orderBy(desc(clips.rankingScore), desc(clips.clipCreatedAt)),
     getCadencePublishingDashboard(
       {

@@ -220,10 +220,12 @@ uploads.
    the OAuth consent screen, and create an OAuth client of type **Desktop app**. In Testing mode
    Google expires the sign-in after 7 days, so publish the app to production. It can stay
    unverified for your own use.
-3. Put the client ID and secret in `.env.local`, then run `npm run youtube:auth` and choose the
-   YouTube channel. It prints the channel name and saves `YOUTUBE_REFRESH_TOKEN` to `.env.local`.
-4. Apply the database migration, then copy the `YOUTUBE_*` values to Vercel. Start with
-   `YOUTUBE_BATCH_SIZE=1` for the first test.
+3. Download the client's JSON file, then run
+   `npm run youtube:auth -- --client=/path/to/file.json --vercel` and choose the YouTube channel.
+   It prints the channel name and saves the sign-in to `.env.local` and to Vercel, without
+   showing it.
+4. Apply the database migration **before** deploying this code. Then set
+   `YOUTUBE_UPLOADS_ENABLED=true` in Vercel, with `YOUTUBE_BATCH_SIZE=1` for the first test.
 
 How failures behave (`clip_youtube_uploads` table):
 
@@ -285,11 +287,13 @@ change — it only touches `src/lib/auth/*` and `src/proxy.ts`.
 
 ## Cron behavior
 
-`vercel.json` schedules five authenticated jobs:
+`vercel.json` schedules six authenticated jobs:
 
 - `/api/cron/collect-clips` at `0 15 * * 6` — **15:00 UTC every Saturday**.
 - `/api/cron/publish-scheduled` at `*/15 * * * *` — every 15 minutes, to claim due,
   explicitly authorized publishes.
+- `/api/cron/sync-clips` at `10 13 * * *` — daily, to add older or missed clips for YouTube only. They stay
+  out of the ranking and the review queue. Runs only while YouTube uploads are on.
 - `/api/cron/upload-youtube` at `40 * * * *` — hourly, to upload new clips to YouTube as private.
 - `/api/cron/cleanup-assets` at `17 11 * * *` — **11:17 UTC daily**, to remove eligible
   temporary Blob assets after the configured retention period.
@@ -305,7 +309,7 @@ by an hour twice a year. If tighter precision is ever needed, that requires eith
 timezone-aware scheduler outside Vercel Cron or manually adjusting the cron expression twice a
 year — not implemented here as it's unnecessary for a weekly marketing job.
 
-All five routes reject requests whose `Authorization` header does not match
+All six routes reject requests whose `Authorization` header does not match
 `Bearer $CRON_SECRET`, so they are safe to expose as cron endpoints. Vercel sends that header
 for scheduled invocations, and it should never be shared elsewhere. The chosen publish time
 is an eligibility boundary, not an exact delivery guarantee: the worker normally starts it on
