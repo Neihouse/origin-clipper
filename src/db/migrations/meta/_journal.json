@@ -36,6 +36,13 @@
       "when": 1798507471606,
       "tag": "0004_youtube_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798517272247,
+      "tag": "0005_youtube_publishing",
+      "breakpoints": true
     }
   ]
 }

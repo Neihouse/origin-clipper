@@ -34,7 +34,7 @@ async function errorReason(res: Response): Promise<string> {
 
 async function toError(res: Response): Promise<Error> {
   const reason = await errorReason(res);
-  const message = `YouTube refused the upload: ${res.status} ${reason}`;
+  const message = `YouTube refused the request: ${res.status} ${reason}`;
   if (res.status === 401 || res.status === 429 || BLOCKING_REASONS.has(reason)) {
     return new YoutubeBlockedError(message);
   }
@@ -72,8 +72,8 @@ export interface PrivateUpload {
 
 /**
  * Uploads one video with a resumable session. Visibility is fixed to private
- * here on purpose: YouTube defaults to public when it is left out, and making
- * a clip public is a person's decision in YouTube Studio.
+ * here on purpose: YouTube defaults to public when it is left out, and clips go
+ * public only through the daily step in `publish.ts`.
  */
 export async function uploadPrivateVideo(input: PrivateUpload): Promise<string> {
   const params = new URLSearchParams({
@@ -124,4 +124,56 @@ export async function uploadPrivateVideo(input: PrivateUpload): Promise<string> 
   const body = (await res.json().catch(() => null)) as { id?: string } | null;
   if (!body?.id) throw new YoutubeAmbiguousError("YouTube accepted the upload without a video id.");
   return body.id;
+}
+
+export interface VideoStatus {
+  privacyStatus: "private" | "unlisted" | "public";
+  uploadStatus: string;
+  embeddable?: boolean;
+  license?: string;
+  publicStatsViewable?: boolean;
+  selfDeclaredMadeForKids?: boolean;
+  /** Set when a person scheduled the video to go public in YouTube Studio. */
+  publishAt?: string;
+}
+
+const VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos";
+
+/** Null when the video no longer exists. */
+export async function fetchVideoStatus(accessToken: string, id: string): Promise<VideoStatus | null> {
+  const res = await fetch(`${VIDEOS_URL}?${new URLSearchParams({ part: "status", id })}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw await toError(res);
+  const body = (await res.json()) as { items?: { status: VideoStatus }[] };
+  return body.items?.[0]?.status ?? null;
+}
+
+/**
+ * Only for clips, and only from the daily publishing step. YouTube replaces the
+ * whole status, so the video's other settings are sent back unchanged.
+ */
+export async function makeVideoPublic(
+  accessToken: string,
+  id: string,
+  current: VideoStatus,
+): Promise<void> {
+  const { embeddable, license, publicStatsViewable, selfDeclaredMadeForKids } = current;
+  const res = await fetch(`${VIDEOS_URL}?part=status`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id,
+      status: {
+        privacyStatus: "public",
+        embeddable,
+        license,
+        publicStatsViewable,
+        selfDeclaredMadeForKids,
+      },
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw await toError(res);
 }

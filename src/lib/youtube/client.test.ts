@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  makeVideoPublic,
   uploadPrivateVideo,
   YoutubeAmbiguousError,
   YoutubeBlockedError,
@@ -53,5 +54,42 @@ describe("uploadPrivateVideo", () => {
   ])("treats %s after sending as ambiguous", async (_name, second) => {
     fetchMock.mockResolvedValueOnce(session()).mockImplementationOnce(second);
     await expect(uploadPrivateVideo(input)).rejects.toBeInstanceOf(YoutubeAmbiguousError);
+  });
+});
+
+describe("makeVideoPublic", () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("changes only the visibility and keeps the other settings", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}));
+    await makeVideoPublic("token", "abc", {
+      privacyStatus: "private",
+      uploadStatus: "processed",
+      embeddable: false,
+      license: "youtube",
+      publicStatsViewable: true,
+      selfDeclaredMadeForKids: false,
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({
+      id: "abc",
+      status: {
+        privacyStatus: "public",
+        embeddable: false,
+        license: "youtube",
+        publicStatsViewable: true,
+        selfDeclaredMadeForKids: false,
+      },
+    });
+  });
+
+  it("reports a sign-in without the publishing permission as blocked", async () => {
+    fetchMock.mockResolvedValueOnce(refusal(403, "insufficientPermissions"));
+    await expect(
+      makeVideoPublic("token", "abc", { privacyStatus: "private", uploadStatus: "processed" }),
+    ).rejects.toBeInstanceOf(YoutubeBlockedError);
   });
 });

@@ -25,7 +25,8 @@ export default async function HomePage() {
       <ul>
         <li>Collects clips from Primordial Groove&rsquo;s own Twitch channel.</li>
         <li>
-          Uploads those clips to Primordial Groove&rsquo;s own YouTube channel as private videos.
+          Uploads those clips to Primordial Groove&rsquo;s own YouTube channel and publishes a few of
+          them each day.
         </li>
         <li>
           Lets the channel owner review clips and publish the ones they choose to Primordial

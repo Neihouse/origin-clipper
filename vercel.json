@@ -18,6 +18,10 @@
       "schedule": "40 * * * *"
     },
     {
+      "path": "/api/cron/publish-youtube",
+      "schedule": "0 20 * * *"
+    },
+    {
       "path": "/api/cron/cleanup-assets",
       "schedule": "17 11 * * *"
     },

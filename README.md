@@ -13,8 +13,8 @@ it is not permission for the system to choose future content.
 
 ## What this app does *not* do (on purpose)
 
-- No unreviewed or standing public posting. (YouTube is the one automatic step: clips upload
-  there as **private**, and a person makes them public.) The Instagram/Facebook worker can deliver only a specific approved
+- No unreviewed or standing public posting. (YouTube clips are the one automatic step, chosen
+  by the owner: they upload as **private**, and a small fixed number go public each day.) The Instagram/Facebook worker can deliver only a specific approved
   clip with a persisted **Schedule Publish** authorization. It never selects, approves, or
   schedules content on its own.
 - No permanent local video archive or re-encoding. One approved clip is fetched and re-hosted
@@ -206,10 +206,13 @@ per-platform fetch error and leaves the rest of the app, including publishing, u
 
 ## YouTube setup
 
-Every clip that hasn't been rejected is uploaded once to YouTube as **private**, newest first,
-by an hourly job. Nothing is uploaded until `YOUTUBE_UPLOADS_ENABLED="true"`. The app never
-changes visibility: make clips public in YouTube Studio. The ranking score does not filter
-uploads.
+Every clip that hasn't been rejected is uploaded once to YouTube as **private**, most watched
+first, by an hourly job. Nothing is uploaded until `YOUTUBE_UPLOADS_ENABLED="true"`. The ranking
+score does not filter uploads.
+
+A daily job then makes `YOUTUBE_PUBLISH_PER_DAY` uploaded clips public, most watched first. The
+default is `0`, which keeps everything private. Each clip is handled once, so one you make private
+again in YouTube Studio stays private. Clips you publish, schedule or delete by hand are left alone.
 
 1. **Twitch download permission.** In the Twitch Developer Console, make sure this app has
    `http://localhost:3000` as a redirect URL. Signed in to Twitch as the channel owner, open this
@@ -257,6 +260,7 @@ All variables are documented with generation hints in [`.env.example`](.env.exam
 | `YOUTUBE_UPLOADS_ENABLED` | Uploads run only when this is exactly `true`. |
 | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` / `YOUTUBE_REFRESH_TOKEN` | YouTube sign-in (see "YouTube setup"). |
 | `YOUTUBE_BATCH_SIZE` | Clips per hourly run, `1`–`20`. Defaults to `4`. |
+| `YOUTUBE_PUBLISH_PER_DAY` | Clips made public per day, `0`–`10`. Defaults to `0` (all stay private). |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob read/write token, used to re-host clip video before publishing to Meta. |
 | `VIDEO_ASSET_RETENTION_DAYS` | Days to retain a verified post's temporary Blob asset before cleanup. Integer `1`–`30`; defaults to `7`. |
 
@@ -295,6 +299,8 @@ change — it only touches `src/lib/auth/*` and `src/proxy.ts`.
 - `/api/cron/sync-clips` at `10 13 * * *` — daily, to add older or missed clips for YouTube only. They stay
   out of the ranking and the review queue. Runs only while YouTube uploads are on.
 - `/api/cron/upload-youtube` at `40 * * * *` — hourly, to upload new clips to YouTube as private.
+- `/api/cron/publish-youtube` at `0 20 * * *` — **20:00 UTC daily**, to make the day's YouTube clips public.
+  Does nothing while `YOUTUBE_PUBLISH_PER_DAY` is `0`.
 - `/api/cron/cleanup-assets` at `17 11 * * *` — **11:17 UTC daily**, to remove eligible
   temporary Blob assets after the configured retention period.
 - `/api/cron/refresh-insights` at `0 */6 * * *` — every 6 hours, to pull fresh

@@ -100,6 +100,14 @@ export const config = {
       }
       return value;
     },
+    /** Clips made public per day. 0 (the default) keeps everything private. */
+    get publishPerDay() {
+      const value = Number(process.env.YOUTUBE_PUBLISH_PER_DAY || 0);
+      if (!Number.isInteger(value) || value < 0 || value > 10) {
+        throw new Error("YOUTUBE_PUBLISH_PER_DAY must be an integer from 0 to 10");
+      }
+      return value;
+    },
   },
   insights: {
     get refreshWindowDays() {

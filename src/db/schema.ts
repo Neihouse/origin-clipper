@@ -331,6 +331,8 @@ export const clipYoutubeUploads = pgTable(
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
     youtubeVideoId: text("youtube_video_id"),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    /** When the clip was made public, or found already dealt with by a person. Never published twice. */
+    publicHandledAt: timestamp("public_handled_at", { withTimezone: true }),
     error: text("error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

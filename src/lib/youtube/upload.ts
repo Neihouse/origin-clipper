@@ -51,7 +51,7 @@ async function releaseExpiredClaims(db: Db, now: Date): Promise<void> {
     .where(expired);
 }
 
-/** Claims the newest clip still to upload. Every clip qualifies except ones a person rejected. */
+/** Claims the most watched clip still to upload, so the ones to publish first are ready first. Every clip qualifies except ones a person rejected. */
 export async function claimNextClip(db: Db, now: Date): Promise<Claim | null> {
   const retryable = and(
     eq(clipYoutubeUploads.status, "failed"),
@@ -66,7 +66,7 @@ export async function claimNextClip(db: Db, now: Date): Promise<Claim | null> {
       .from(clips)
       .leftJoin(clipYoutubeUploads, eq(clipYoutubeUploads.clipId, clips.id))
       .where(and(ne(clips.status, "rejected"), or(isNull(clipYoutubeUploads.id), retryable)))
-      .orderBy(desc(clips.clipCreatedAt))
+      .orderBy(desc(clips.viewCount), desc(clips.clipCreatedAt))
       .limit(1);
     if (!candidate) return null;
 

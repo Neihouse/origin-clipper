@@ -23,12 +23,12 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>Upload videos,</strong> to add Primordial Groove&rsquo;s own Twitch clips to its
-          YouTube channel as private videos.
+          <strong>Upload videos,</strong> to add Primordial Groove&rsquo;s own Twitch clips and streams
+          to its YouTube channel.
         </li>
         <li>
-          <strong>View the YouTube account,</strong> to confirm that the right channel was
-          connected.
+          <strong>Manage YouTube videos,</strong> to confirm that the right channel was connected,
+          check which videos are already there, and make uploaded clips public.
         </li>
       </ul>
       <p>
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
         read viewers&rsquo; data, comments or watch history.
       </p>
       <p>
-        Google data is used only for these uploads. It is not sold, used for advertising, used
+        Google data is used only to upload and publish these videos. It is not sold, used for advertising, used
         to train AI models, or shared with anyone except the service providers that host the app
         and its database. origin-clipper&rsquo;s use of information received from Google APIs
         follows the{" "}

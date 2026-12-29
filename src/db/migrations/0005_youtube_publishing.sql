@@ -1,0 +1,1 @@
+ALTER TABLE "clip_youtube_uploads" ADD COLUMN "public_handled_at" timestamp with time zone;

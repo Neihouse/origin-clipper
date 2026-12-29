@@ -19,8 +19,8 @@ loadEnv({ path: ".env.local", quiet: true });
 
 const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
-  // Read-only, used here to confirm the right channel was picked.
-  "https://www.googleapis.com/auth/youtube.readonly",
+  // Confirms the right channel was picked, and lets the daily step make clips public.
+  "https://www.googleapis.com/auth/youtube.force-ssl",
 ];
 
 function saveEnv(name: string, value: string) {
